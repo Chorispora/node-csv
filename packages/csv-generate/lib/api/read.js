@@ -1,13 +1,17 @@
 const read = (options, state, size, push, close) => {
   // Already started
   const data = [];
+  // A fixed size is measured in bytes. Keep encoded pieces as buffers so a
+  // chunk boundary can fall within a UTF-8 sequence without changing it.
+  const fixedBytes = options.fixedSize && !options.objectMode;
+  const join = () => (fixedBytes ? Buffer.concat(data) : data.join(""));
   let recordsLength = 0;
   // Get remaining buffer when fixedSize is enable
   if (options.fixedSize) {
     recordsLength = state.fixed_size_buffer.length;
     if (size > 0 && recordsLength > size) {
-      const chunk = state.fixed_size_buffer.substr(0, size);
-      state.fixed_size_buffer = state.fixed_size_buffer.substr(size);
+      const chunk = state.fixed_size_buffer.subarray(0, size);
+      state.fixed_size_buffer = state.fixed_size_buffer.subarray(size);
       push(chunk);
       return;
     }
@@ -31,7 +35,10 @@ const read = (options, state, size, push, close) => {
             push(record);
           }
         } else {
-          push(data.join("") + (options.eof ? options.eof : ""));
+          if (options.eof) {
+            data.push(fixedBytes ? Buffer.from(options.eof) : options.eof);
+          }
+          push(join());
         }
         state.end = true;
       } else {
@@ -73,6 +80,7 @@ const read = (options, state, size, push, close) => {
       record =
         (state.count_created === 0 ? "" : options.rowDelimiter) +
         record.join(options.delimiter);
+      if (fixedBytes) record = Buffer.from(record);
       recordLength = record.length;
     }
     state.count_created++;
@@ -84,12 +92,12 @@ const read = (options, state, size, push, close) => {
         }
       } else {
         if (options.fixedSize) {
-          state.fixed_size_buffer = record.substr(size - recordsLength);
-          data.push(record.substr(0, size - recordsLength));
+          state.fixed_size_buffer = record.subarray(size - recordsLength);
+          data.push(record.subarray(0, size - recordsLength));
         } else {
           data.push(record);
         }
-        push(data.join(""));
+        push(join());
       }
       return;
     }

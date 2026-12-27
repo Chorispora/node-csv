@@ -3,6 +3,25 @@ import { generate } from "../lib/index.js";
 import { generate as generateSync } from "../lib/sync.js";
 
 describe("Option `fixed_size`", function () {
+  it("splits encoded bytes without corrupting multibyte columns", async function () {
+    const options = {
+      columns: [() => "é🌸b"],
+      length: 1,
+      highWaterMark: 2,
+      fixed_size: true,
+    };
+    const chunks = [];
+    const generator = generate(options);
+    await new Promise((resolve, reject) => {
+      generator.on("data", (chunk) => chunks.push(chunk));
+      generator.on("end", resolve);
+      generator.on("error", reject);
+    });
+    chunks.map((chunk) => chunk.length).should.eql([2, 2, 2, 1]);
+    Buffer.concat(chunks).toString().should.eql("é🌸b");
+    generateSync(options).should.eql("é🌸b");
+  });
+
   it("emits the final buffered suffix only once", function () {
     generateSync({
       columns: [() => "abc"],

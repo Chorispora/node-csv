@@ -32,7 +32,9 @@ const generate = function (options) {
     generator.__read(options.highWaterMark);
   }
   if (!options.objectMode) {
-    return chunks.join("");
+    return generator.options.fixedSize
+      ? Buffer.concat(chunks).toString()
+      : chunks.join("");
   } else {
     return chunks;
   }
